@@ -593,3 +593,11 @@ Append-only, newest at the bottom. Never rewrite history; reverse a decision wit
 - **Decision**: (1) Removed the `QueryToken` probe variant from "Test video start": it put the session token in the URL, which proxy and server logs keep, against the rule that tokens never go in URLs. (2) Added `requireSafePath` in `BlueIrisClient`: camera names and file paths from Blue Iris (live, recorded, still, clip file, export download) are refused if any `/` or `\` separated part is `.` or `..`, because OkHttp resolves those and a hostile reply could redirect the authenticated request to another path on the same host. Tests added.
 - **Not done (owner's call)**: hide camera pictures in the Recents card and screenshots (FLAG_SECURE or `setRecentsScreenshotEnabled(false)`); wording check on the "Never lock" warning; certificate pinning; check of the stream header length limit at `BlueStreamReader.kt:43`; dependency vulnerability check.
 - **Impact**: `Settings.kt`, `BlueIrisClient.kt`, `BlueIrisClientTest.kt`, `docs/releases/v0.1.4.md`. Released as v0.1.4.
+
+### 2026-11-28, Audio thread crash when scrolling the recorded timeline (v0.1.5)
+- **Context**: The owner's phone crashed when scrolling the recorded-video timeline. `adb logcat` showed four `FATAL EXCEPTION: Thread-N` with an uncaught `java.lang.InterruptedException` from `LinkedBlockingQueue.poll` in a thread lambda (R8-renamed). The release mapping file in the working tree was from a different build, so the match to the source is by exception and call shape.
+- **Cause**: `MuLawPlayer.stop()` calls `thread.interrupt()`; the audio thread was blocked in `queue.poll(200 ms)`, and only the `audioTrack.write` calls were wrapped in `runCatching`. The exception escaped the thread, and Android's default handler ended the process.
+- **Decision**: catch `InterruptedException` around `poll` and leave the loop.
+- **Verification**: debug build with the fix, installed beside the release app, scrolled by the owner with the log captured: no crash. Before the fix the same scrolling crashed.
+- **Not changed**: zoom in Auto quality restarts the stream after 0.9 s by design (2026-11-25); the owner noticed it in the fresh debug install, probably because its settings default to Auto. Unconfirmed.
+- **Impact**: `MuLawPlayer.kt`, `docs/releases/v0.1.5.md`. Released as v0.1.5.

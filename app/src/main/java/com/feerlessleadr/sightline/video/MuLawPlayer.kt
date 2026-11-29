@@ -75,7 +75,13 @@ class MuLawPlayer {
             val cushion = ShortArray(sampleRate / 4)
             runCatching { audioTrack.write(cushion, 0, cushion.size) }
             while (running) {
-                val chunk = queue.poll(200, TimeUnit.MILLISECONDS) ?: continue
+                // stop() interrupts this thread while it waits here; leave quietly instead of crashing the app.
+                val chunk = try {
+                    queue.poll(200, TimeUnit.MILLISECONDS)
+                } catch (e: InterruptedException) {
+                    break
+                }
+                chunk ?: continue
                 queued.addAndGet(-chunk.size)
                 if (runCatching { audioTrack.write(chunk, 0, chunk.size) }.getOrDefault(-1) < 0 && !running) break
             }
