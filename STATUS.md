@@ -3,7 +3,7 @@
 Last updated: 2026-11-28
 
 ## Current state
-- Public repo feerlessleadr/sightline-android (secret scanning, push protection, private vulnerability reporting, Dependabot alerts, `main` ruleset, release-tag ruleset, immutable releases, actions pinned to commit hashes). GPL-3.0, HTTPS-only, minSdk 30 (Android 11+). Last pushed commit before v0.1.5: 35c4b04 (v0.1.4).
+- Public repo feerlessleadr/sightline-android (secret scanning, push protection, private vulnerability reporting, Dependabot alerts, `main` ruleset, release-tag ruleset, immutable releases, actions pinned to commit hashes). GPL-3.0, HTTPS-only, minSdk 30 (Android 11+). v0.1.5 is tag `v0.1.5` on commit fc69c26 (CI, CodeQL and the Release workflow all passed; APK and sha256 are on the GitHub release).
 - M1 (sign-in, camera list), M2 (live view) and M3 (player) are done and owner-verified on a phone: recorded playback and timeline, calendar, alert clip files, audio, tap/double tap/full screen/landscape, swipe between cameras, frame step, motion boxes, group view, pinch zoom, flag/protect, download an alert as MP4.
 - Also done and owner-verified: download a clip with a chosen start and end, Settings > Downloads > Save downloads to (needed a newer Fragment library), pull to refresh instead of the header refresh button.
 - Built, NOT yet seen on a phone: the player restarts its decoder when a recording changes picture size part-way (committed).
@@ -24,6 +24,8 @@ Parity with the web app Sightline for Blue Iris (https://github.com/rw377/Sightl
 5. Lint leftovers (warnings only): SharedPreferences.edit KTX suggestion.
 
 ## Owner must do
+- v0.1.5: update the real app (Obtainium or the release page), then scroll the recorded timeline several times to confirm no crash in the shrunk release build (only the debug build was tested; a crash log can be read with `adb logcat -d`). Uninstall the test app `com.feerlessleadr.sightline.debug` from the phone when done.
+- Zoom pause: compare Settings video quality in the real app with the debug app (Auto restarts the stream after zooming, by design). Tell me if you want it smoother (options in Current state).
 - Picture-size change: nothing to do unless a recording from a camera that switches between its sub and main stream shows a corner of the picture or freezes at the switch; tell me the camera and time.
 - Range download across a recording-file boundary is untested (set aside by the owner).
 - Time range (new): time button > Pick a day and time; set Date, From, To; try To earlier than From (runs into next day).
