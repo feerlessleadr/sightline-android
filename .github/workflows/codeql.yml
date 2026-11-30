@@ -47,9 +47,10 @@ jobs:
           languages: java-kotlin
           build-mode: manual
 
-      # CodeQL watches this build to see the code. Tests and lint are CI's job, so they are skipped here.
+      # CodeQL watches this build to see the code, so every task must really run: a cached or up-to-date compile
+      # (the Gradle build cache) is invisible to it and fails the run. Tests and lint are CI's job, so they are skipped.
       - name: Build for CodeQL
-        run: ./gradlew assembleDebug --no-daemon -x lint -x test
+        run: ./gradlew assembleDebug --no-daemon --no-build-cache --rerun-tasks -x lint -x test
 
       - uses: github/codeql-action/analyze@74c1aea9df7c0f02e9b7bfe4a8935abf2e5e3aa6 # v3
         with:
