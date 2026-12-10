@@ -73,6 +73,8 @@ fun SettingsScreen(
     onShowHidden: (Boolean) -> Unit,
     onGroupDebug: (Boolean) -> Unit,
     onAlertPreview: (Boolean) -> Unit,
+    onLandscapeNav: (LandscapeNav) -> Unit,
+    onLandscapeHeader: (LandscapeHeader) -> Unit,
     onToggleGroup: (String) -> Boolean,
     onOpenWebPage: () -> Unit,
     onWebPage: (String) -> Boolean,
@@ -111,6 +113,8 @@ fun SettingsScreen(
             if (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 840) {
                 SwitchRow("Alert preview panel", "On a wide screen, a slideshow of stills from the chosen alert beside the Alerts list", session.alertPreview, onAlertPreview)
             }
+            ChoiceRow("Landscape: navigation", "${session.landscapeNav.label} · phone on its side") { dialog = "landnav" }
+            ChoiceRow("Landscape: top of screen", "${session.landscapeHeader.label} · phone on its side") { dialog = "landhead" }
             run {
                 val all = session.cameras?.groups.orEmpty()
                 val shown = all.shownGroups(session.hiddenGroups)
@@ -210,6 +214,22 @@ fun SettingsScreen(
             selected = session.quality,
             label = { "${it.label} · ${it.note}" },
             onPick = { onQuality(it); dialog = null },
+            onDismiss = { dialog = null },
+        )
+        "landnav" -> ChoiceDialog(
+            title = "Landscape: navigation",
+            options = LandscapeNav.entries,
+            selected = session.landscapeNav,
+            label = { "${it.label} · ${it.note}" },
+            onPick = { onLandscapeNav(it); dialog = null },
+            onDismiss = { dialog = null },
+        )
+        "landhead" -> ChoiceDialog(
+            title = "Landscape: top of screen",
+            options = LandscapeHeader.entries,
+            selected = session.landscapeHeader,
+            label = { "${it.label} · ${it.note}" },
+            onPick = { onLandscapeHeader(it); dialog = null },
             onDismiss = { dialog = null },
         )
         "sensitivity" -> ChoiceDialog(

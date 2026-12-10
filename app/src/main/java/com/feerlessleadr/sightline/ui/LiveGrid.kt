@@ -45,6 +45,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -74,10 +75,10 @@ import com.feerlessleadr.sightline.data.isFresh
 import com.feerlessleadr.sightline.data.BlueIrisException
 import com.feerlessleadr.sightline.data.Camera
 import com.feerlessleadr.sightline.data.VideoStream
-import com.feerlessleadr.sightline.video.GroupGlView
+import androidx.compose.runtime.derivedStateOf
+import com.feerlessleadr.sightline.video.GroupTileRenderer
 import com.feerlessleadr.sightline.video.GroupLayout
 import com.feerlessleadr.sightline.video.StreamRequest
-import com.feerlessleadr.sightline.video.TileSpec
 import com.feerlessleadr.sightline.video.cameraStreamRequest
 import com.feerlessleadr.sightline.video.groupStreamRequest
 import androidx.compose.foundation.layout.BoxScope
@@ -89,6 +90,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.job
+import kotlinx.coroutines.flow.debounce
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.mutableIntStateOf
 import kotlinx.coroutines.withContext
 
 private val Green = Color(0xFF63C35B) // the web app's live dot
@@ -106,6 +112,7 @@ private const val STRETCH_LIMIT = 2f
  * draws its own camera's part of that picture (the way the web app does it). Tiles whose camera is not in the
  * group picture, and every tile if the stream cannot play, show a still that refreshes every 1.5 s instead.
  */
+@OptIn(FlowPreview::class)
 @Composable
 fun LiveGrid(
     group: Camera?,
@@ -125,6 +132,8 @@ fun LiveGrid(
     openVideo: suspend (id: String, size: StreamRequest?) -> VideoStream,
     onOpenCamera: (Camera) -> Unit,
     onDiagnostics: (String) -> Unit,
+    /** Empty space kept above the first row, for a bar that slides over the top of the grid. */
+    topInset: androidx.compose.ui.unit.Dp = 0.dp,
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
@@ -171,7 +180,7 @@ fun LiveGrid(
         }
     }
 
-    val glView = remember { GroupGlView(context) }
+    val glView = remember { GroupTileRenderer() }
     var decoderSurface by remember { mutableStateOf<Surface?>(null) }
     var liveNow by remember(group?.optionValue) { mutableStateOf(false) }
     var failure by remember(group?.optionValue) { mutableStateOf<String?>(null) }
@@ -185,28 +194,28 @@ fun LiveGrid(
         }
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_START -> glView.onResume()
+                Lifecycle.Event.ON_START -> glView.startDecoderSurface()
                 Lifecycle.Event.ON_STOP -> {
                     decoderSurface = null // stops the stream; a new surface comes with the next start
-                    glView.onPause()
+                    glView.stopDecoderSurface()
                 }
                 else -> Unit
             }
         }
         lifecycle.addObserver(observer)
-        if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) glView.onResume()
+        if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) glView.startDecoderSurface()
         onDispose {
             lifecycle.removeObserver(observer)
             glView.onSurface = null
             glView.onSamples = null
-            glView.onPause()
             glView.release()
         }
     }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val widthPx = with(density) { maxWidth.toPx() }
-        val heightPx = with(density) { maxHeight.toPx() }
+        val insetPx = with(density) { topInset.toPx() }
+        val heightPx = with(density) { maxHeight.toPx() } - insetPx
         val gapPx = with(density) { 4.dp.toPx() }
         val phone = maxWidth < 600.dp
         val grid = remember(ordered.size, widthPx, heightPx, tileSize, shapes, phone) {
@@ -216,6 +225,10 @@ fun LiveGrid(
         val currentOrdered by rememberUpdatedState(ordered)
         val currentArrangement by rememberUpdatedState(effective)
         val scroll = rememberScrollState()
+        // Where the list came to rest. Big tiles open their own streams from this, not from the live scroll position,
+        // so scrolling past tiles does not open and close a stream for each one (each opens with a burst of data).
+        var settledScroll by remember { mutableIntStateOf(scroll.value) }
+        LaunchedEffect(scroll) { snapshotFlow { scroll.value }.debounce(600).collect { settledScroll = it } }
 
         val groupId = group?.optionValue
         val wantLive = liveVideo && groupId != null && layout != null
@@ -236,6 +249,7 @@ fun LiveGrid(
                 try {
                     coroutineScope {
                         val stream = openVideo(groupId, request)
+                        coroutineContext.job.invokeOnCompletion { stream.close() } // never left open if cancelled before it plays
                         val player = launch {
                             playLive(
                                 stream, surface,
@@ -287,38 +301,22 @@ fun LiveGrid(
                     val frac = layout?.fractionFor(cam.optionValue)
                     val stretched = frac != null && request != null && b.w > STRETCH_LIMIT * (frac[2] - frac[0]) * request.width
                     if (shapes[i] == TileShape.Normal && !stretched) continue
-                    val onScreen = b.y + b.h > scroll.value && b.y < scroll.value + heightPx
+                    val onScreen = b.y + insetPx + b.h > settledScroll && b.y + insetPx < settledScroll + heightPx + insetPx
                     if (onScreen && cam.online && nowForOwn >= (ownBlocked[cam.optionValue] ?: 0L)) add(cam.optionValue)
                 }
             }
         }
         val ownShown = ownIds.filter { ownShowing[it] == true }
 
-        // Tell the GL view where every live tile is and which part of the picture it shows.
-        val tileSpecs = remember(grid, layout, liveNow, ordered, scroll.value, dragId, dragPos, ownShown, motionBoxes) {
-            if (!liveNow || layout == null) {
-                emptyList()
-            } else {
-                // The tile being dragged is drawn last, so it sits on top of the others.
-                ordered.mapIndexedNotNull { i, cam ->
-                    val frac = layout.fractionFor(cam.optionValue) ?: return@mapIndexedNotNull null
-                    val box = grid.boxes[i]
-                    val dragging = cam.optionValue == dragId
-                    val x = if (dragging) dragPos.x else box.x
-                    val y = if (dragging) dragPos.y else box.y
-                    val portrait = (cam.width ?: 1) < (cam.height ?: 0)
-                    // A big tile showing its own stream is not drawn from the shared picture, but still sampled from it.
-                    val ownHere = cam.optionValue in ownShown
-                    dragging to TileSpec(
-                        x.roundToInt(), (y - scroll.value).roundToInt(), box.w.roundToInt(), box.h.roundToInt(), frac, portrait,
-                        id = if (motionBoxes) cam.optionValue else "",
-                        sampleOnly = ownHere,
-                    )
-                }.filter { !it.second.sampleOnly || it.second.id.isNotEmpty() }.sortedBy { it.first }.map { it.second }
-            }
-        }
-        // Same frame as the overlays (a LaunchedEffect lags a frame, so the video lagged behind a moved tile).
-        SideEffect { glView.setTiles(tileSpecs) }
+        // Each live tile has its own small video surface that scrolls with it, but only for tiles near the screen
+        // (a surface costs memory). The band moves in half-screen steps, so scrolling does not recompose the grid.
+        val half = (heightPx / 2f).coerceAtLeast(1f)
+        val band by remember(half) { derivedStateOf { (scroll.value / half).toInt() } }
+        val nearLo = (band - 1) * half
+        val nearHi = (band + 3) * half
+        // Which tiles are really on screen goes to the renderer while drawing: it only draws into those, because a
+        // tile that is not drawn on screen takes no frames and would stall the shared drawing thread.
+        val shownIds = remember { arrayOf<Set<String>>(emptySet()) }
         // A small grey sample of each live tile every 0.6 s for the motion boxes (the web app's rate).
         LaunchedEffect(motionBoxes, liveNow) {
             while (motionBoxes && liveNow) {
@@ -327,12 +325,23 @@ fun LiveGrid(
             }
         }
 
-        if (wantLive) {
-            AndroidView(factory = { glView }, modifier = Modifier.fillMaxSize())
-        }
-
-        Box(Modifier.fillMaxSize().verticalScroll(scroll)) {
-            Box(Modifier.fillMaxWidth().height(with(density) { grid.contentHeight.toDp() })) {
+        Box(
+            Modifier.fillMaxSize().drawBehind {
+                if (!liveNow) return@drawBehind
+                val top = scroll.value.toFloat()
+                val bottom = top + size.height
+                val ids = HashSet<String>()
+                currentOrdered.forEachIndexed { i, cam ->
+                    val b = currentGrid.boxes.getOrNull(i) ?: return@forEachIndexed
+                    if (b.y + insetPx + b.h > top && b.y + insetPx < bottom) ids.add(cam.optionValue)
+                }
+                if (ids != shownIds[0]) {
+                    shownIds[0] = ids
+                    glView.setVisible(ids)
+                }
+            }.verticalScroll(scroll),
+        ) {
+            Box(Modifier.fillMaxWidth().padding(top = topInset).height(with(density) { grid.contentHeight.toDp() })) {
                 ordered.forEachIndexed { i, cam -> key(cam.optionValue) { // each tile keeps its own state and gesture when the order changes
                     val box = grid.boxes[i]
                     val inPicture = liveNow && layout?.fractionFor(cam.optionValue) != null
@@ -399,6 +408,26 @@ fun LiveGrid(
                                 },
                             ),
                         useStill = !inPicture && !(isOwn && ownShowing[cam.optionValue] == true),
+                        pictureVideo = run {
+                            val frac = layout?.fractionFor(cam.optionValue)
+                            val tileTop = box.y + insetPx
+                            val near = tileTop + box.h > nearLo && tileTop < nearHi
+                            if (inPicture && frac != null && (near || dragging)) {
+                                {
+                                    GroupTileVideo(
+                                        renderer = glView,
+                                        id = cam.optionValue,
+                                        src = frac,
+                                        letterbox = (cam.width ?: 1) < (cam.height ?: 0),
+                                        // A big tile showing its own stream is not drawn from the shared picture, but still sampled from it.
+                                        draw = !(isOwn && ownShowing[cam.optionValue] == true),
+                                        sample = motionBoxes,
+                                    )
+                                }
+                            } else {
+                                null
+                            }
+                        },
                         ownVideo = if (ownRequest != null) {
                             {
                                 OwnVideo(
@@ -475,6 +504,7 @@ private fun CameraTile(
     modifier: Modifier,
     useStill: Boolean,
     loadStill: suspend (String, Int) -> ByteArray?,
+    pictureVideo: (@Composable BoxScope.() -> Unit)? = null,
     ownVideo: (@Composable BoxScope.() -> Unit)? = null,
     dimmed: Boolean = false,
     highlight: Boolean = true,
@@ -541,6 +571,7 @@ private fun CameraTile(
                 Image(it, contentDescription = cam.displayName, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             }
         }
+        pictureVideo?.invoke(this)
         ownVideo?.invoke(this)
         if (detector != null && boxTick != null) {
             val portrait = (cam.width ?: 1) < (cam.height ?: 0)

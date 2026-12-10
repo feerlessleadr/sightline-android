@@ -4,6 +4,7 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.JsonElement
@@ -498,24 +499,36 @@ class BlueIrisClient(
             .callTimeout(0, TimeUnit.SECONDS)
             .readTimeout(20, TimeUnit.SECONDS)
             .build()
-        return withContext(Dispatchers.IO) {
-            try {
-                val response = streaming.newCall(Request.Builder().url(url).get().build()).execute()
-                // Blue Iris answers with a picture or a short text instead of video when it has nothing for that time.
-                val problem: BlueIrisException? = when {
-                    response.isRedirect || response.code == 401 || response.code == 403 -> SessionExpiredException()
-                    !response.isSuccessful -> BlueIrisException("Blue Iris answered HTTP ${response.code}.")
-                    !response.header("Content-Type").orEmpty().startsWith("video/", ignoreCase = true) ->
-                        BlueIrisException("Blue Iris did not send video.")
-                    else -> null
+        // Cancellation-proof: if the caller gives up while connecting (or just after), the call is cancelled and an answer that
+        // arrives with nobody to take it is closed. Otherwise it stays open with its video piling up unread in memory.
+        // (Runs the blocking call on its own thread; OkHttp's per-host queue would hold back streams that wait for a free slot.)
+        return kotlinx.coroutines.suspendCancellableCoroutine { cont ->
+            val call = streaming.newCall(Request.Builder().url(url).get().build())
+            cont.invokeOnCancellation { call.cancel() }
+            kotlinx.coroutines.CoroutineScope(Dispatchers.IO).launch {
+                try {
+                    val response = call.execute()
+                    // Blue Iris answers with a picture or a short text instead of video when it has nothing for that time.
+                    val problem: BlueIrisException? = when {
+                        response.isRedirect || response.code == 401 || response.code == 403 -> SessionExpiredException()
+                        !response.isSuccessful -> BlueIrisException("Blue Iris answered HTTP ${response.code}.")
+                        !response.header("Content-Type").orEmpty().startsWith("video/", ignoreCase = true) ->
+                            BlueIrisException("Blue Iris did not send video.")
+                        else -> null
+                    }
+                    if (problem != null) {
+                        response.close()
+                        if (cont.isActive) cont.resumeWith(Result.failure(problem))
+                    } else {
+                        val stream = VideoStream(response)
+                        @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+                        cont.resume(stream) { stream.close() }
+                    }
+                } catch (e: IOException) {
+                    if (cont.isActive) cont.resumeWith(Result.failure(BlueIrisException("Can't reach Blue Iris.")))
+                } catch (e: Throwable) {
+                    if (cont.isActive) cont.resumeWith(Result.failure(e))
                 }
-                if (problem != null) {
-                    response.close()
-                    throw problem
-                }
-                VideoStream(response)
-            } catch (e: IOException) {
-                throw BlueIrisException("Can't reach Blue Iris.")
             }
         }
     }

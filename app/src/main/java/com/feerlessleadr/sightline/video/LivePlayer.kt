@@ -62,6 +62,7 @@ suspend fun playLive(
     /** Told once, after the header, whether the stream carries sound this phone can play. */
     onHasAudio: (Boolean) -> Unit = {},
 ) {
+    try {
     withContext(Dispatchers.IO) {
         // Cancelling the coroutine closes the connection, which unblocks the read below.
         val onCancel = coroutineContext.job.invokeOnCompletion { stream.close() }
@@ -226,6 +227,9 @@ suspend fun playLive(
             }
             stream.close()
         }
+    }
+    } finally {
+        stream.close() // also when cancelled before the body above ever started
     }
 }
 

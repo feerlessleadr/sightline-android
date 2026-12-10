@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -188,10 +189,10 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.corners(color: Colo
 
 /** A round 44 dp touch target with an icon. */
 @Composable
-fun IconAction(glyph: Glyph, label: String, tint: Color = Sl.Text, onClick: () -> Unit) {
+fun IconAction(glyph: Glyph, label: String, tint: Color = Sl.Text, size: Dp = 44.dp, onClick: () -> Unit) {
     Box(
         Modifier
-            .size(44.dp)
+            .size(size)
             .semantics { contentDescription = label }
             .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
@@ -223,20 +224,75 @@ fun SightlineHeader(serverName: String, onFullScreen: () -> Unit, onMenu: () -> 
 
 enum class HomeTab(val label: String, val glyph: Glyph) { Live("Live", Glyph.Live), Alerts("Alerts", Glyph.Alerts) }
 
-/** The bottom bar: Live and Alerts. */
+/** How Live and Alerts are reached when the phone is on its side (landscape, short screens only). */
+enum class LandscapeNav(val label: String, val note: String) {
+    Rail("Side rail", "Down the left edge: the most room for cameras"),
+    Bottom("Slim bottom bar", "A thin bar along the bottom"),
+    Normal("Same as upright", "The tall bar along the bottom"),
+}
+
+/** What the top of the screen looks like when the phone is on its side (landscape, short screens only). */
+enum class LandscapeHeader(val label: String, val note: String) {
+    Strip("One slim strip", "Title, groups and buttons share one thin row that stays put"),
+    HideOnScroll("Hide while scrolling", "The same strip slides away as you scroll the cameras down and returns when you scroll up"),
+    Normal("Same as upright", "The tall header and the group row"),
+}
+
+/** The bottom bar: Live and Alerts. [slim] puts each icon and label side by side to save height. */
 @Composable
-fun SightlineTabBar(selected: HomeTab, onSelect: (HomeTab) -> Unit) {
+fun SightlineTabBar(selected: HomeTab, slim: Boolean = false, onSelect: (HomeTab) -> Unit) {
     Column(Modifier.fillMaxWidth().background(Sl.Surface)) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(Sl.Line))
         Row(Modifier.fillMaxWidth().navigationBarsPadding()) {
             HomeTab.entries.forEach { tab ->
                 val on = tab == selected
                 val tint = if (on) Sl.Accent else Sl.Muted
+                if (slim) {
+                    Row(
+                        Modifier
+                            .weight(1f)
+                            .clickable(role = Role.Tab) { onSelect(tab) }
+                            .padding(vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        GlyphIcon(tab.glyph, tint)
+                        Text(tab.label, color = tint, fontSize = 13.sp)
+                    }
+                } else {
+                    Column(
+                        Modifier
+                            .weight(1f)
+                            .clickable(role = Role.Tab) { onSelect(tab) }
+                            .padding(vertical = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        GlyphIcon(tab.glyph, tint)
+                        Text(tab.label, color = tint, fontSize = 12.sp)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Live and Alerts down the left edge, for a phone on its side. */
+@Composable
+fun SightlineRail(selected: HomeTab, onSelect: (HomeTab) -> Unit) {
+    Row(Modifier.fillMaxHeight().background(Sl.Surface)) {
+        Column(
+            Modifier.width(76.dp).fillMaxHeight(),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            HomeTab.entries.forEach { tab ->
+                val on = tab == selected
+                val tint = if (on) Sl.Accent else Sl.Muted
                 Column(
                     Modifier
-                        .weight(1f)
+                        .fillMaxWidth()
                         .clickable(role = Role.Tab) { onSelect(tab) }
-                        .padding(vertical = 8.dp),
+                        .padding(vertical = 14.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     GlyphIcon(tab.glyph, tint)
@@ -244,7 +300,24 @@ fun SightlineTabBar(selected: HomeTab, onSelect: (HomeTab) -> Unit) {
                 }
             }
         }
+        Box(Modifier.fillMaxHeight().width(1.dp).background(Sl.Line))
     }
+}
+
+/** A thin header (logo, server name, full screen, menu) for the Alerts tab when the phone is on its side. */
+@Composable
+fun SlimHeader(serverName: String, onFullScreen: () -> Unit, onMenu: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().background(Sl.Surface).padding(start = 12.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        SlLogo(24.dp)
+        Text(serverName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = Sl.Text, maxLines = 1, modifier = Modifier.weight(1f))
+        IconAction(Glyph.FullScreen, "Full screen", size = 38.dp, onClick = onFullScreen)
+        IconAction(Glyph.Menu, "Menu", size = 38.dp, onClick = onMenu)
+    }
+    Box(Modifier.fillMaxWidth().height(1.dp).background(Sl.Line))
 }
 
 /** A rounded card in the web app's surface colour with a thin line around it. */

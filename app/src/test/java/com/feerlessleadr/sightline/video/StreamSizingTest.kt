@@ -10,12 +10,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class StreamSizingTest {
-    @Test fun `group stream follows the grid width and is capped at the 1440p tier`() {
+    @Test fun `group stream follows the grid width and is capped at the 1080p tier`() {
         // A phone: ~1080 px wide grid x 1.25 = 1350 needs the 1920 wide (1080p) tier.
         val phone = groupStreamRequest(1080f, 3840, 2160)
         assertEquals(StreamRequest(1920, 1080, 35, 2048), phone)
-        // A huge grid is capped at the 1440p tier.
-        assertEquals(StreamRequest(2560, 1440, 40, 4096), groupStreamRequest(5000f, 7680, 4320))
+        // A huge grid (a phone on its side, a tablet) is capped at the 1080p tier.
+        assertEquals(StreamRequest(1920, 1080, 35, 2048), groupStreamRequest(5000f, 7680, 4320))
         // Never larger than the group's own picture, and never below the 720p tier's settings.
         assertEquals(StreamRequest(640, 360, 35, 1024), groupStreamRequest(300f, 640, 360))
     }

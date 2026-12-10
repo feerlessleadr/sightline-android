@@ -21,12 +21,12 @@ private fun round8(n: Double) = maxOf(8, (n / 8).roundToInt() * 8)
 
 /**
  * Size for the shared group stream: enough pixels for the grid's width (with a 25% margin), from the 720p tier
- * up to the 1440p tier, never larger than the group's own picture.
+ * up to the 1080p tier (a bigger picture made Blue Iris send only about 5 frames a second at the same bitrate on a wide landscape grid), never larger than the group's own picture.
  */
 fun groupStreamRequest(gridWidthPx: Float, groupWidth: Int, groupHeight: Int): StreamRequest {
     val need = gridWidthPx * 1.25f
     var i = StreamTiers.indexOfFirst { it.width >= need }
-    if (i < 0 || i > 3) i = 3
+    if (i < 0 || i > 2) i = 2
     i = maxOf(1, i)
     val t = StreamTiers[i]
     val scale = minOf(1.0, t.width.toDouble() / groupWidth, t.height.toDouble() / groupHeight)

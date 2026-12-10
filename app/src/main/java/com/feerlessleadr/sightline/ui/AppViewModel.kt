@@ -95,6 +95,9 @@ data class SessionState(
     val groupDebug: Boolean = false,
     /** On wide screens the Alerts tab shows a preview panel beside the list. */
     val alertPreview: Boolean = true,
+    /** Landscape on a short screen (a phone on its side): how Live/Alerts are reached and what the top looks like. */
+    val landscapeNav: LandscapeNav = LandscapeNav.Rail,
+    val landscapeHeader: LandscapeHeader = LandscapeHeader.HideOnScroll,
     /** The file name of the web version of Sightline on the Blue Iris server (Settings > Account). */
     val webPage: String = com.feerlessleadr.sightline.data.WebLink.DEFAULT_PAGE,
     /** Show cameras marked Hidden in Blue Iris (disabled ones never show). */
@@ -136,6 +139,9 @@ data class UiState(
     /** With the "Never" lock choice the lock screen is just "Signing in…" (with Try again), not a fingerprint prompt. */
     val autoSignIn: Boolean = false,
 )
+
+/** Added to a group's key to store its tile size for a phone on its side, separate from upright. */
+const val LANDSCAPE_SUFFIX = "@land"
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val prefs = app.getSharedPreferences("sightline", Context.MODE_PRIVATE)
@@ -614,6 +620,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         showHidden = prefs.getBoolean(KEY_SHOW_HIDDEN, false),
         groupDebug = prefs.getBoolean(KEY_GROUP_DEBUG, false),
         alertPreview = prefs.getBoolean(KEY_ALERT_PREVIEW, true),
+        landscapeNav = LandscapeNav.entries.firstOrNull { it.name == prefs.getString(KEY_LANDSCAPE_NAV, null) } ?: LandscapeNav.Rail,
+        landscapeHeader = LandscapeHeader.entries.firstOrNull { it.name == prefs.getString(KEY_LANDSCAPE_HEADER, null) } ?: LandscapeHeader.HideOnScroll,
         hiddenGroups = prefs.getStringSet(KEY_HIDDEN_GROUPS, emptySet()).orEmpty().toSet(),
         soundOn = prefs.getBoolean(KEY_SOUND_ON, true),
         volume = prefs.getFloat(KEY_VOLUME, 1f).coerceIn(0f, 2f),
@@ -674,6 +682,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { s -> s.session?.let { s.copy(session = it.copy(alertPreview = on)) } ?: s }
     }
 
+    fun setLandscapeNav(value: LandscapeNav) {
+        prefs.edit().putString(KEY_LANDSCAPE_NAV, value.name).apply()
+        _state.update { s -> s.session?.let { s.copy(session = it.copy(landscapeNav = value)) } ?: s }
+    }
+
+    fun setLandscapeHeader(value: LandscapeHeader) {
+        prefs.edit().putString(KEY_LANDSCAPE_HEADER, value.name).apply()
+        _state.update { s -> s.session?.let { s.copy(session = it.copy(landscapeHeader = value)) } ?: s }
+    }
+
     /** Developer: show or hide the group layout outlines in the player. */
     fun setGroupDebug(on: Boolean) {
         prefs.edit().putBoolean(KEY_GROUP_DEBUG, on).apply()
@@ -720,6 +738,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun resetLayout(group: String) {
         setArrangement(group, GroupArrangement())
         setTileSize(group, TileSize.Auto)
+        setTileSize(group + LANDSCAPE_SUFFIX, TileSize.Auto)
     }
 
     /** Remembers the tile size for [group] on this device. */
@@ -1255,6 +1274,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         const val KEY_SHOW_HIDDEN = "show_hidden"
         const val KEY_GROUP_DEBUG = "group_debug"
         const val KEY_ALERT_PREVIEW = "alert_preview"
+        const val KEY_LANDSCAPE_NAV = "landscape_nav"
+        const val KEY_LANDSCAPE_HEADER = "landscape_header"
         const val KEY_HIDDEN_GROUPS = "hidden_groups"
         const val KEY_ADDRESS = "address"
         const val KEY_USER = "username"

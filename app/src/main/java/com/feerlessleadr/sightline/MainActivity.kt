@@ -295,6 +295,8 @@ class MainActivity : FragmentActivity() {
                         onShowHidden = viewModel::setShowHidden,
                         onGroupDebug = viewModel::setGroupDebug,
                         onAlertPreview = viewModel::setAlertPreview,
+                        onLandscapeNav = viewModel::setLandscapeNav,
+                        onLandscapeHeader = viewModel::setLandscapeHeader,
                         onToggleGroup = viewModel::toggleGroup,
                         onOpenWebPage = { viewModel.webPageUrl()?.let(::openInBrowser) ?: android.widget.Toast.makeText(this@MainActivity, "Can't make the web page address. Check the file name in Settings.", android.widget.Toast.LENGTH_LONG).show() },
                         onWebPage = viewModel::setWebPage,

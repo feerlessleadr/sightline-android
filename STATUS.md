@@ -1,6 +1,6 @@
 ﻿# STATUS
 
-Last updated: 2026-11-28
+Last updated: 2026-12-10
 
 ## Current state
 - Public repo feerlessleadr/sightline-android (secret scanning, push protection, private vulnerability reporting, Dependabot alerts, `main` ruleset, release-tag ruleset, immutable releases, actions pinned to commit hashes). GPL-3.0, HTTPS-only, minSdk 30 (Android 11+). v0.1.5 is tag `v0.1.5` on commit fc69c26 (CI, CodeQL and the Release workflow all passed; APK and sha256 are on the GitHub release).
@@ -10,20 +10,22 @@ Last updated: 2026-11-28
 - **v0.1.5 (2026-11-28): fixes a crash when scrolling the recorded timeline (uncaught InterruptedException in the audio thread, `MuLawPlayer.kt`); owner-verified with a debug build, no crash. Previous: v0.1.4 (security fixes), v0.1.3, v0.1.2. Not yet tried on devices: TalkBack, tablet behaviour, the updated libraries.**
 - Open: zooming in Auto quality restarts the stream after 0.9 s (by design, like the web app); the owner noticed the pause in a fresh install. Probably the default Auto setting versus a fixed quality in the old install; not confirmed. Options if wanted: keep the old frame until the new stream's first frame, a longer delay, or no boost.
 - Security review done 2026-11-27 (see DECISIONS.md); open item for the owner: hide camera pictures in Recents and screenshots (not done).
+- **v0.1.6 (2026-12-10) landscape rework:** side rail + hide-on-scroll top strip in landscape (options in Settings > Live view), tile size kept per orientation, per-tile video surfaces so video no longer jumps while scrolling, stream-leak (out of memory) fixes, group stream capped at 1080p. Owner-verified on a phone in landscape and portrait with a release-like build; tests and lint pass. See DECISIONS.md 2026-12-10.
 - Docs: `docs/feature-parity.md` (matrix), `docs/blue-iris-api.md` (API notes), `DECISIONS.md`.
 
 ## Feature target
 Parity with the web app Sightline for Blue Iris (https://github.com/rw377/Sightline-for-Blue-Iris). Behaviour is the spec; no code is copied.
 
 ## Next steps
-1. M1 to M6 are all built and v0.1.5 is published (latest). Nothing is in progress.
-2. Very next action: owner tests on devices what has not been tried (TalkBack, tablet or wide window with the alert preview panel, Show group layout, system log with an admin user, footage kept on a large server, the updated libraries) and reports problems; fixes go into v0.1.6 (tags never move).
+1. M1 to M6 are built; v0.1.6 is published (latest) with the landscape rework. Nothing is in progress.
+2. Very next action: owner updates to v0.1.6 and tests on devices what has not been tried (TalkBack, tablet or wide window with the alert preview panel, Show group layout, system log with an admin user, footage kept on a large server, the updated libraries) and reports problems; fixes go into v0.1.7 (tags never move).
 3. Open from the security review: hide camera pictures in Recents and screenshots (owner decides); Never-lock warning wording; optional certificate pinning; BlueStreamReader header length check; dependency CVE check.
 3b. Known gaps: no screen-reader way to reorder camera tiles, faint grey text is below the usual contrast target, no Smooth preview mode.
 4. Not done on purpose: requiring pull requests or CI on main (would block direct pushes); two secret-scanning extras would not enable (maybe a plan limit).
 5. Lint leftovers (warnings only): SharedPreferences.edit KTX suggestion.
 
 ## Owner must do
+- v0.1.6: update the real app and try landscape (defaults kept: side rail, hide on scroll). The test apps were uninstalled from the phone.
 - v0.1.5: update the real app (Obtainium or the release page), then scroll the recorded timeline several times to confirm no crash in the shrunk release build (only the debug build was tested; a crash log can be read with `adb logcat -d`). Uninstall the test app `com.feerlessleadr.sightline.debug` from the phone when done.
 - Zoom pause: compare Settings video quality in the real app with the debug app (Auto restarts the stream after zooming, by design). Tell me if you want it smoother (options in Current state).
 - Picture-size change: nothing to do unless a recording from a camera that switches between its sub and main stream shows a corner of the picture or freezes at the switch; tell me the camera and time.

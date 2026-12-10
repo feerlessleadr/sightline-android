@@ -25,6 +25,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.job
 
 private const val NO_PICTURE_MS = 10_000L
 
@@ -55,6 +56,7 @@ fun OwnVideo(
             var picture = false
             coroutineScope {
                 val stream = openVideo(cameraId, request)
+                coroutineContext.job.invokeOnCompletion { stream.close() }
                 val player = launch {
                     playLive(
                         stream, s,
